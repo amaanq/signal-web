@@ -5,11 +5,8 @@ import type {
   LookupOneOptions,
   LookupAllOptions,
   LookupAddress,
-  lookup as nodeLookup,
 } from 'node:dns';
-// oxlint-disable-next-line signal-desktop/enforce-file-suffix
-import * as electron from 'electron';
-import type { ResolvedHost, ResolvedEndpoint } from 'electron';
+import { lookup as nodeLookup } from 'node:dns';
 import pTimeout from 'p-timeout';
 
 import { strictAssert } from './assert.std.ts';
@@ -18,6 +15,30 @@ import type { DNSFallbackType } from '../types/DNSFallback.std.ts';
 import { SECOND } from './durations/index.std.ts';
 
 const LOOKUP_TIMEOUT_MS = 5 * SECOND;
+
+type ResolvedEndpoint = Readonly<{
+  address: string;
+  family: string;
+}>;
+type ResolvedHost = Readonly<{
+  endpoints: ReadonlyArray<ResolvedEndpoint>;
+}>;
+type ElectronModule = Readonly<{
+  net?: Readonly<{
+    resolveHost: (
+      hostname: string,
+      options: Readonly<{ queryType?: 'A' | 'AAAA' }>
+    ) => Promise<ResolvedHost>;
+  }>;
+  ipcRenderer?: Readonly<{
+    invoke: (
+      channel: 'net.resolveHost',
+      hostname: string,
+      queryType: 'A' | 'AAAA' | undefined
+    ) => Promise<ResolvedHost>;
+  }>;
+}>;
+
 const fallbackAddrs = new Map<string, ReadonlyArray<ResolvedEndpoint>>();
 
 export function setFallback(dnsFallback: DNSFallbackType): void {
@@ -28,6 +49,17 @@ export function setFallback(dnsFallback: DNSFallbackType): void {
 }
 
 let ipv6Enabled = true;
+
+let electronModule: Promise<ElectronModule> | undefined;
+
+function isElectronRuntime(): boolean {
+  return typeof process.versions.electron === 'string';
+}
+
+async function loadElectron(): Promise<ElectronModule> {
+  electronModule ??= import('electron') as Promise<ElectronModule>;
+  return electronModule;
+}
 
 export function setIPv6Enabled(value: boolean): void {
   ipv6Enabled = value;
@@ -57,26 +89,37 @@ function lookupAll(
     }
 
     try {
-      if (electron.net) {
-        // Main process
-        result = await pTimeout(
-          electron.net.resolveHost(hostname, {
-            queryType,
+      if (!isElectronRuntime()) {
+        result = {
+          endpoints: await pTimeout(lookupWithNode(hostname, opts), {
+            milliseconds: LOOKUP_TIMEOUT_MS,
+            message: 'lookupAll: Node lookup timed out',
           }),
-          {
-            milliseconds: LOOKUP_TIMEOUT_MS,
-            message: 'lookupAll: Electron lookup timed out',
-          }
-        );
+        };
       } else {
-        // Renderer
-        result = await pTimeout(
-          electron.ipcRenderer.invoke('net.resolveHost', hostname, queryType),
-          {
-            milliseconds: LOOKUP_TIMEOUT_MS,
-            message: 'lookupAll: Electron lookup timed out',
-          }
-        );
+        const electron = await loadElectron();
+        if (electron.net) {
+          // Main process
+          result = await pTimeout(
+            electron.net.resolveHost(hostname, {
+              queryType,
+            }),
+            {
+              milliseconds: LOOKUP_TIMEOUT_MS,
+              message: 'lookupAll: Electron lookup timed out',
+            }
+          );
+        } else {
+          // Renderer
+          strictAssert(electron.ipcRenderer, 'missing Electron ipcRenderer');
+          result = await pTimeout(
+            electron.ipcRenderer.invoke('net.resolveHost', hostname, queryType),
+            {
+              milliseconds: LOOKUP_TIMEOUT_MS,
+              message: 'lookupAll: Electron lookup timed out',
+            }
+          );
+        }
       }
     } catch (error) {
       const fallback = fallbackAddrs.get(hostname);
@@ -122,6 +165,30 @@ function lookupAll(
   }
 
   drop(run());
+}
+
+function lookupWithNode(
+  hostname: string,
+  opts: LookupOneOptions | LookupAllOptions
+): Promise<Array<ResolvedEndpoint>> {
+  return new Promise((resolve, reject) => {
+    nodeLookup(hostname, { ...opts, all: true }, (error, addresses) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      strictAssert(
+        Array.isArray(addresses),
+        'Node DNS lookup did not return all addresses'
+      );
+      resolve(
+        addresses.map(({ address, family }) => ({
+          address,
+          family: family === 4 ? 'ipv4' : 'ipv6',
+        }))
+      );
+    });
+  });
 }
 
 export function interleaveAddresses(

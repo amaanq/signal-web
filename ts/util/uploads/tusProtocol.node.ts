@@ -389,7 +389,7 @@ export async function tusResumeUpload({
     });
 
     if (uploadOffset === fileSize) {
-      break;
+      return;
     }
 
     const readable = reader(filePath, uploadOffset);
@@ -408,7 +408,19 @@ export async function tusResumeUpload({
     });
 
     if (done) {
-      break;
+      return;
     }
+  }
+  const finalOffset = await _tusGetCurrentOffsetRequest({
+    endpoint,
+    headers,
+    fileName,
+    signal,
+    fetchFn,
+  });
+  if (finalOffset !== fileSize) {
+    throw new Error(
+      `TUS upload exhausted retries at ${finalOffset} of ${fileSize} bytes`
+    );
   }
 }

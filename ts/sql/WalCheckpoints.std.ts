@@ -30,23 +30,37 @@ export namespace WalCheckpoints {
   let pendingRunWhenIdle = false;
   let hasDeletesSinceLastRun = false;
   let scheduledTimer: ReturnType<typeof setTimeout> | null = null;
+  const retryTimers = new Set<ReturnType<typeof setTimeout>>();
 
   export function setOnCheckpointNeeded(
     callback: (reason: string) => void
-  ): void {
+  ): () => void {
     onCheckpointNeeded = callback;
+    return () => {
+      if (onCheckpointNeeded === callback) {
+        reset();
+      }
+    };
   }
 
-  /** @testexport */
-  export function _reset(): void {
+  function reset(): void {
     onCheckpointNeeded = null;
     if (scheduledTimer != null) {
       clearTimeout(scheduledTimer);
       scheduledTimer = null;
     }
+    for (const timer of retryTimers) {
+      clearTimeout(timer);
+    }
+    retryTimers.clear();
     lastRunAt = 0;
     pendingRunWhenIdle = false;
     hasDeletesSinceLastRun = false;
+  }
+
+  /** @testexport */
+  export function _reset(): void {
+    reset();
   }
 
   function run(
@@ -65,6 +79,7 @@ export namespace WalCheckpoints {
           `WalCheckpoints.run: Unexpected error (attempts: ${attempts}, reason: ${reason})`,
           Errors.toLogFormat(error)
         );
+        callback();
         return;
       }
 
@@ -75,9 +90,11 @@ export namespace WalCheckpoints {
       );
 
       // TODO: This should probably try again faster with backoff or something
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        retryTimers.delete(timer);
         run(db, logger, attempts + 1, reason, callback);
       }, 1000);
+      retryTimers.add(timer);
     }
   }
 

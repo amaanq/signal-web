@@ -29,6 +29,17 @@ describe('WalCheckpoints', () => {
   });
 
   describe('_scheduleRun (commit)', () => {
+    it('cancels pending work when its callback is released', () => {
+      const pragma = sinon.stub();
+      const release = WalCheckpoints.setOnCheckpointNeeded(pragma);
+
+      WalCheckpoints._scheduleRun('commit', logger);
+      release();
+      sandbox.clock.tick(30_000);
+
+      sinon.assert.notCalled(pragma);
+    });
+
     it('schedules a timer for 30s on first commit', () => {
       const pragma = sinon.stub();
       WalCheckpoints.setOnCheckpointNeeded(pragma);

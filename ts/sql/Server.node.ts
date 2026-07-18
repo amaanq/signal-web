@@ -20,6 +20,7 @@ import {
 } from '../badges/BadgeImageTheme.std.ts';
 import type { BadgeImageType, BadgeType } from '../badges/types.std.ts';
 import type { StoredJob } from '../jobs/types.std.ts';
+import type { LoggerType } from '../types/Logging.std.ts';
 import { formatCountForLogging } from '../logging/formatCountForLogging.std.ts';
 import { ReadStatus } from '../messages/MessageReadStatus.std.ts';
 import type {
@@ -1001,12 +1002,18 @@ export function initialize({
   configDir,
   key,
   isPrimary,
+  logger: customLogger,
 }: {
   appVersion: string;
   configDir: string;
   key: string;
   isPrimary: boolean;
+  logger?: LoggerType;
 }): WritableDB {
+  if (customLogger) {
+    logger = customLogger;
+  }
+
   if (!isString(configDir)) {
     throw new Error('initialize: configDir is required!');
   }
@@ -6055,7 +6062,7 @@ export function migrateConversationMessages(
     FROM messages
     WHERE conversationId IS $obsoleteId
     ORDER BY rowid
-    LIMIT $pageSize OFFSET $offset`);
+    LIMIT $pageSize`);
 
   const updateOne = db.prepare(`
     UPDATE messages
@@ -6068,12 +6075,12 @@ export function migrateConversationMessages(
 
   db.transaction(() => {
     // oxlint-disable-next-line no-constant-condition
-    for (let offset = 0; true; offset += PAGE_SIZE) {
+    while (true) {
       const parts: Array<{
         rowid: number;
         sendStateJson?: string;
         editHistoryJson?: string;
-      }> = getPage.all({ obsoleteId, pageSize: PAGE_SIZE, offset });
+      }> = getPage.all({ obsoleteId, pageSize: PAGE_SIZE });
 
       for (const { rowid, sendStateJson, editHistoryJson } of parts) {
         const editHistory = JSON.parse(editHistoryJson || '[]') as Array<{
@@ -6120,7 +6127,177 @@ export function migrateConversationMessages(
         break;
       }
     }
+
+    migrateMessageReactionReferences(db, obsoleteId, currentId, PAGE_SIZE);
+    migrateNormalizedReactionReferences(db, obsoleteId, currentId);
   })();
+}
+
+function migrateMessageReactionReferences(
+  db: WritableDB,
+  obsoleteId: string,
+  currentId: string,
+  pageSize: number
+): void {
+  const getPage = db.prepare(`
+    SELECT
+      rowid,
+      json -> '$.reactions' AS reactionsJson
+    FROM messages
+    WHERE EXISTS (
+      SELECT 1
+      FROM json_each(messages.json, '$.reactions') AS reaction
+      WHERE json_extract(reaction.value, '$.fromId') IS $obsoleteId
+    )
+    ORDER BY rowid
+    LIMIT $pageSize`);
+  const updateOne = db.prepare(`
+    UPDATE messages
+    SET json = json_patch(json, $patch)
+    WHERE rowid IS $rowid`);
+
+  // oxlint-disable-next-line no-constant-condition
+  while (true) {
+    const parts = getPage.all<{
+      reactionsJson: string;
+      rowid: number;
+    }>({ obsoleteId, pageSize });
+    for (const { reactionsJson, rowid } of parts) {
+      const reactions = JSON.parse(reactionsJson) as unknown;
+      updateOne.run({
+        patch: JSON.stringify({
+          reactions: replaceReactionFromIds(reactions, obsoleteId, currentId),
+        }),
+        rowid,
+      });
+    }
+    if (parts.length < pageSize) {
+      break;
+    }
+  }
+}
+
+function replaceReactionFromIds(
+  value: unknown,
+  obsoleteId: string,
+  currentId: string
+): unknown {
+  if (!Array.isArray(value)) {
+    return value;
+  }
+
+  const canonicalKeys = new Set(
+    value.flatMap(reaction => {
+      if (!isJsonRecord(reaction) || reaction.fromId !== currentId) {
+        return [];
+      }
+      return [getReactionCollisionKey(reaction)];
+    })
+  );
+  const migratedKeys = new Set(canonicalKeys);
+  return value.flatMap(reaction => {
+    if (!isJsonRecord(reaction) || reaction.fromId !== obsoleteId) {
+      return [reaction];
+    }
+    const migrated = { ...reaction, fromId: currentId };
+    const collisionKey = getReactionCollisionKey(migrated);
+    if (migratedKeys.has(collisionKey)) {
+      return [];
+    }
+    migratedKeys.add(collisionKey);
+    return [migrated];
+  });
+}
+
+function getReactionCollisionKey(reaction: Record<string, unknown>): string {
+  return JSON.stringify([
+    reaction.fromId,
+    reaction.emoji ?? null,
+    reaction.targetTimestamp ?? null,
+    reaction.timestamp ?? null,
+  ]);
+}
+
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value != null && !Array.isArray(value);
+}
+
+function migrateNormalizedReactionReferences(
+  db: WritableDB,
+  obsoleteId: string,
+  currentId: string
+): void {
+  db.prepare(
+    `DELETE FROM reactions
+     WHERE rowid IN (
+       WITH mapped AS (
+         SELECT
+           rowid,
+           ROW_NUMBER() OVER (
+             PARTITION BY
+               CASE
+                 WHEN conversationId IS $obsoleteId THEN $currentId
+                 ELSE conversationId
+               END,
+               emoji,
+               CASE
+                 WHEN fromId IS $obsoleteId THEN $currentId
+                 ELSE fromId
+               END,
+               messageId,
+               messageReceivedAt,
+               targetAuthorAci,
+               targetTimestamp,
+               timestamp
+             ORDER BY
+               unread DESC,
+               CASE WHEN conversationId IS $currentId THEN 0 ELSE 1 END,
+               CASE WHEN fromId IS $currentId THEN 0 ELSE 1 END,
+               rowid ASC
+           ) AS collision_rank,
+           MAX(
+             CASE
+               WHEN conversationId IS $obsoleteId OR fromId IS $obsoleteId
+                 THEN 1
+               ELSE 0
+             END
+           ) OVER (
+             PARTITION BY
+               CASE
+                 WHEN conversationId IS $obsoleteId THEN $currentId
+                 ELSE conversationId
+               END,
+               emoji,
+               CASE
+                 WHEN fromId IS $obsoleteId THEN $currentId
+                 ELSE fromId
+               END,
+               messageId,
+               messageReceivedAt,
+               targetAuthorAci,
+               targetTimestamp,
+               timestamp
+           ) AS migration_touched
+         FROM reactions
+       )
+       SELECT rowid
+       FROM mapped
+       WHERE migration_touched = 1 AND collision_rank > 1
+     )`
+  ).run({ currentId, obsoleteId });
+  db.prepare(
+    `UPDATE reactions
+     SET
+       conversationId = CASE
+         WHEN conversationId IS $obsoleteId THEN $currentId
+         ELSE conversationId
+       END,
+       fromId = CASE
+         WHEN fromId IS $obsoleteId THEN $currentId
+         ELSE fromId
+       END
+     WHERE conversationId IS $obsoleteId OR fromId IS $obsoleteId`
+  ).run({ currentId, obsoleteId });
 }
 
 function getMessagesBySentAt(

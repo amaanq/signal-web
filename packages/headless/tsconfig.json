@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["src/**/*.ts", "test/**/*.ts", "../../ts/window.d.ts"],
+  "compilerOptions": {
+    "rootDir": "../..",
+    "types": ["node", "@types/dom-mediacapture-transform"]
+  }
+}

@@ -3,6 +3,11 @@
 
 # Signal Desktop
 
+> This fork also contains **Relay**, an experimental Electron-free,
+> self-hosted Signal linked-device PWA. See
+> [packages/headless/README.md](packages/headless/README.md) for its security
+> model, deployment instructions, supported features, and current limits.
+
 Signal Desktop links with Signal on [Android](https://github.com/signalapp/Signal-Android) or [iOS](https://github.com/signalapp/Signal-iOS) and lets you message from your Windows, macOS, and Linux computers.
 
 [Install the production version](https://signal.org/download/) or help us out by [installing the beta version](https://support.signal.org/hc/articles/360007318471-Signal-Beta).

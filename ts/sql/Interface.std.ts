@@ -247,7 +247,7 @@ export type KyberPreKeyType = {
   keyId: number;
   ourServiceId: ServiceIdString;
 };
-export type StoredKyberPreKeyType = KyberPreKeyType & {
+export type StoredKyberPreKeyType = Omit<KyberPreKeyType, 'data'> & {
   data: string;
 };
 export type PreKeyType = {
@@ -260,7 +260,7 @@ export type PreKeyType = {
   publicKey: Uint8Array<ArrayBuffer>;
 };
 
-export type StoredPreKeyType = PreKeyType & {
+export type StoredPreKeyType = Omit<PreKeyType, 'privateKey' | 'publicKey'> & {
   privateKey: string;
   publicKey: string;
 };
