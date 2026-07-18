@@ -1,0 +1,44 @@
+{
+  "name": "@signal-web/headless",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "signalDesktopVersion": "8.22.0-alpha.1",
+  "files": [
+    "dist",
+    "public",
+    "README.md"
+  ],
+  "engines": {
+    "node": "24.17.0"
+  },
+  "scripts": {
+    "build": "rolldown -c rolldown.config.ts",
+    "check": "tsgo --noEmit -p tsconfig.json",
+    "dev": "tsx src/main.node.ts",
+    "smoke": "node scripts/smoke.node.mjs",
+    "start": "node dist/main.mjs",
+    "test": "node --import=tsx --test --test-concurrency=1 --test-force-exit test/**/*.test.node.ts"
+  },
+  "dependencies": {
+    "@signalapp/libsignal-client": "0.97.3",
+    "@signalapp/ringrtc": "2.69.7",
+    "@signalapp/sqlcipher": "3.3.9",
+    "node-fetch": "3.3.2",
+    "qrcode-generator": "2.0.4",
+    "web-push": "3.6.7"
+  },
+  "devDependencies": {
+    "@signalapp/types": "workspace:*",
+    "@types/web-push": "3.6.4",
+    "@typescript/native-preview": "7.0.0-dev.20260515.1",
+    "rolldown": "1.0.1",
+    "tsx": "4.23.0"
+  },
+  "overrides": {
+    "@signalapp/ringrtc": {
+      "tar": "7.5.20"
+    }
+  }
+}

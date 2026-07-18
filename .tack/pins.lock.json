@@ -1,0 +1,10 @@
+{
+  "signal-desktop": {
+    "type": "github",
+    "owner": "signalapp",
+    "repo": "Signal-Desktop",
+    "rev": "286ac81b7d07005757124eebad2cea3d7e26224a",
+    "narHash": "sha256-0+5ahOYYyNPeG421+9PHLK1MFmWLn8UYy49ayg+qFww=",
+    "lastModified": 1784161298
+  }
+}

@@ -1,0 +1,13 @@
+.git
+.jj
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.secret
+bundles
+node_modules
+packages/headless/.data
+packages/headless/dist
+release
+storybook-static

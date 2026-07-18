@@ -1,11 +1,21 @@
 <!-- Copyright 2014 Signal Messenger, LLC -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 
-# Signal Desktop
+# Signal Web
 
-Signal Desktop links with Signal on [Android](https://github.com/signalapp/Signal-Android) or [iOS](https://github.com/signalapp/Signal-iOS) and lets you message from your Windows, macOS, and Linux computers.
+An Electron-free, self-hosted PWA that runs as a linked Signal device. It is
+not a Signal service or a relay: your phone remains the primary device and the
+server connects to Signal's existing service with its own linked-device keys.
 
-[Install the production version](https://signal.org/download/) or help us out by [installing the beta version](https://support.signal.org/hc/articles/360007318471-Signal-Beta).
+Signal Desktop is a pinned Tack source input at
+[`signal-desktop`](.tack/pins.toml). The lock is fixed at
+`286ac81b7d07005757124eebad2cea3d7e26224a` (Signal Desktop 8.22.0-alpha.1),
+so the web client has an explicit, reproducible compatibility base instead of
+silently tracking upstream.
+
+See [packages/headless/README.md](packages/headless/README.md) for the
+security model, deployment instructions, supported features, and current
+limits.
 
 ## Got a question?
 

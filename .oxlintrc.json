@@ -1666,6 +1666,35 @@
     "packages/lame/wrapper.mjs"
   ],
   "overrides": [
+    {
+      "files": ["packages/headless/**"],
+      "rules": {
+        "signal-desktop/enforce-file-suffix": "off",
+        "signal-desktop/enforce-license-comments": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/headless/src/**",
+        "packages/headless/test/**",
+        "packages/headless/rolldown.config.ts"
+      ],
+      "env": { "node": true },
+      "globals": { "fetch": "readonly" }
+    },
+    {
+      "files": ["packages/headless/public/app.js"],
+      "env": { "browser": true }
+    },
+    {
+      "files": ["packages/headless/public/sw.js"],
+      "env": { "browser": true },
+      "globals": {
+        "caches": "readonly",
+        "self": "readonly"
+      }
+    },
+
     // envs
     {
       "files": [

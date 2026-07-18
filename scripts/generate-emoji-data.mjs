@@ -5,7 +5,7 @@
 // Keep this data in sync with:
 // https://raw.githubusercontent.com/greyson-signal/emoji-data/457ad4f7a09699ec940b149c8f4e76382bb0aadf/emoji.json
 import SRC_EMOJIS from './emoji-datasource/emoji-datasource.json' with { type: 'json' };
-import getEmojiRegex from 'emoji-regex-xs';
+import getEmojiRegex from 'emoji-regex';
 import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { gzip } from 'node:zlib';

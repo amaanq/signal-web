@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#15191f" />
+    <meta
+      name="description"
+      content="An experimental Electron-free Signal Desktop core"
+    />
+<title>Signal Web</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main id="login-view" class="login-shell" hidden>
+      <section class="login-card" aria-labelledby="login-title">
+        <img class="brand-mark" src="/icon.svg" alt="" width="72" height="72" />
+        <p class="eyebrow">Headless core checkpoint</p>
+<h1 id="login-title">Open Signal Web</h1>
+        <p class="lede">
+          Sign in to manage your server-side encrypted Signal store and link
+          this Relay instance to your phone.
+        </p>
+        <p class="security-note">
+          The server terminates end-to-end encryption; an authenticated browser
+          receives message plaintext.
+        </p>
+        <form id="login-form">
+          <label for="password">Server password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            minlength="12"
+            required
+          />
+          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <button class="primary-button" type="submit">Continue</button>
+        </form>
+        <a class="source-link" href="/source" target="_blank" rel="noreferrer"
+          >Source &amp; AGPL license</a
+        >
+      </section>
+    </main>
+
+    <main id="workspace-view" class="workspace" hidden>
+      <header class="topbar">
+        <div class="brand-lockup">
+          <img src="/icon.svg" alt="" width="34" height="34" />
+          <div>
+            <strong>Relay</strong>
+            <span id="connection-label">Connecting</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <a
+            class="source-link source-link--topbar"
+            href="/source"
+            target="_blank"
+            rel="noreferrer"
+            >Source &amp; license</a
+          >
+          <button id="install-button" class="quiet-button" type="button" hidden>
+            Install app
+          </button>
+          <button
+            id="notification-button"
+            class="quiet-button"
+            type="button"
+            hidden
+          >
+            Enable alerts
+          </button>
+          <span
+            id="notification-status"
+            class="notification-status"
+            role="status"
+            aria-live="polite"
+            hidden
+          ></span>
+          <button id="logout-button" class="quiet-button" type="button">
+            Lock
+          </button>
+        </div>
+      </header>
+
+      <aside class="sidebar">
+        <div class="sidebar-heading">
+          <div>
+            <p class="eyebrow">Messages</p>
+            <h1>Conversations</h1>
+          </div>
+          <div class="sidebar-heading-actions">
+            <span id="unread-total" class="count-badge" hidden></span>
+            <button
+              id="new-chat-button"
+              class="new-chat-button"
+              type="button"
+              aria-label="Start a new chat"
+              title="Start a new chat"
+            >
+              +
+            </button>
+          </div>
+        </div>
+        <button
+          id="failed-outbox-notice"
+          class="failed-outbox-notice"
+          type="button"
+          hidden
+        >
+          <strong id="failed-outbox-count"></strong>
+          <span>Open a marked conversation to retry.</span>
+        </button>
+        <div id="conversation-list" class="conversation-list"></div>
+      </aside>
+
+      <section class="content-pane">
+        <section id="welcome-panel" class="welcome-panel">
+          <div class="core-illustration" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <p class="eyebrow">Headless core</p>
+          <h2 id="welcome-title">Starting the private core</h2>
+          <p id="welcome-copy" class="lede">Opening the encrypted database…</p>
+          <dl id="core-stats" class="core-stats" hidden>
+            <div>
+              <dt>Conversations</dt>
+              <dd id="conversation-count">0</dd>
+            </div>
+            <div>
+              <dt>Messages</dt>
+              <dd id="message-count">0</dd>
+            </div>
+            <div>
+              <dt>Version</dt>
+              <dd id="app-version">—</dd>
+            </div>
+          </dl>
+          <section
+            id="provisioning-panel"
+            class="provisioning-panel"
+            aria-labelledby="provisioning-title"
+            hidden
+          >
+            <p class="eyebrow">Link this device</p>
+            <h3 id="provisioning-title">Connect Relay to Signal</h3>
+            <p id="provisioning-copy" class="provisioning-copy">
+              Give this browser a name, then scan the private QR code from
+              Signal on your phone.
+            </p>
+
+            <div
+              id="provisioning-recovery"
+              class="provisioning-recovery"
+              hidden
+            >
+              <strong>An earlier device link was interrupted</strong>
+              <p>
+                Signal may still have a Relay device that this server cannot
+                safely resume. On your phone, open Signal settings, choose
+                Linked devices, and remove the Relay device before continuing.
+              </p>
+              <button
+                id="provisioning-recovery-confirm"
+                class="recovery-button"
+                type="button"
+              >
+                I removed the Relay device
+              </button>
+              <p
+                id="provisioning-recovery-status"
+                class="provisioning-recovery-status"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+              ></p>
+            </div>
+
+            <form id="provisioning-form" class="provisioning-form">
+              <label for="device-name">Device name</label>
+              <div class="provisioning-form-row">
+                <input
+                  id="device-name"
+                  name="deviceName"
+                  type="text"
+                  autocomplete="off"
+                  maxlength="50"
+                  placeholder="Relay in my browser"
+                  required
+                />
+                <button
+                  id="provisioning-start"
+                  class="primary-button"
+                  type="submit"
+                >
+                  Start linking
+                </button>
+              </div>
+            </form>
+
+            <div
+              id="provisioning-activity"
+              class="provisioning-activity"
+              hidden
+            >
+              <div
+                id="provisioning-spinner"
+                class="provisioning-spinner"
+                aria-hidden="true"
+              ></div>
+              <figure id="provisioning-qr-frame" class="provisioning-qr" hidden>
+                <img
+                  id="provisioning-qr"
+                  alt="QR code to scan from Signal's linked devices screen"
+                  width="264"
+                  height="264"
+                />
+                <figcaption>
+                  On your phone, open Signal settings, choose Linked devices,
+                  then Link new device.
+                </figcaption>
+              </figure>
+            </div>
+
+            <p
+              id="provisioning-status"
+              class="provisioning-status"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            ></p>
+            <button
+              id="provisioning-cancel"
+              class="secondary-button"
+              type="button"
+              hidden
+            >
+              Cancel linking
+            </button>
+            <button
+              id="provisioning-finish"
+              class="primary-button"
+              type="button"
+              hidden
+            >
+              Open conversations
+            </button>
+          </section>
+        </section>
+
+        <section id="thread-panel" class="thread-panel" hidden>
+          <header class="thread-header">
+            <button
+              id="back-button"
+              class="back-button"
+              type="button"
+              aria-label="Back"
+            >
+              ←
+            </button>
+            <div>
+              <h2 id="thread-title"></h2>
+              <span id="thread-subtitle"></span>
+            </div>
+            <button
+              id="safety-number-button"
+              class="quiet-button thread-safety-button"
+              type="button"
+              hidden
+            >
+              Safety number
+            </button>
+          </header>
+          <div id="message-list" class="message-list" aria-live="polite"></div>
+          <form id="composer" class="composer">
+            <div id="reply-preview" class="reply-preview" hidden>
+              <div>
+                <strong id="reply-author">Replying to message</strong>
+                <span id="reply-text"></span>
+              </div>
+              <button
+                id="reply-cancel"
+                class="reply-cancel"
+                type="button"
+                aria-label="Cancel reply"
+              >
+                ×
+              </button>
+            </div>
+            <label class="sr-only" for="attachment-input"
+              >Select attachment</label
+            >
+            <input
+              id="attachment-input"
+              class="sr-only"
+              type="file"
+              aria-describedby="composer-status"
+            />
+            <div id="attachment-selection" class="attachment-selection" hidden>
+              <div>
+                <strong id="attachment-name"></strong>
+                <span id="attachment-size"></span>
+              </div>
+              <button
+                id="attachment-remove"
+                class="attachment-remove"
+                type="button"
+                aria-label="Remove selected attachment"
+              >
+                ×
+              </button>
+            </div>
+            <button
+              id="attachment-button"
+              class="attachment-button"
+              type="button"
+              aria-label="Attach a file"
+              title="Attach a file"
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+            <label class="sr-only" for="message-input">Message</label>
+            <textarea
+              id="message-input"
+              rows="1"
+              placeholder="Message"
+            ></textarea>
+            <button
+              id="send-button"
+              class="send-button"
+              type="submit"
+              aria-label="Send"
+            >
+              ↑
+            </button>
+            <button
+              id="accept-message-request"
+              class="accept-message-request"
+              type="button"
+              hidden
+            >
+              Accept message request
+            </button>
+            <p
+              id="composer-status"
+              class="composer-status"
+              role="status"
+              aria-live="polite"
+            ></p>
+          </form>
+        </section>
+      </section>
+    </main>
+
+    <dialog id="new-chat-dialog" class="new-chat-dialog">
+      <form id="new-chat-form" class="new-chat-form">
+        <div>
+          <p class="eyebrow">New conversation</p>
+          <h2>Find someone on Signal</h2>
+          <p>
+            Enter one Signal username or one phone number. Relay sends only that
+            lookup to Signal and never exposes your message history.
+          </p>
+        </div>
+        <label for="new-chat-username">Signal username</label>
+        <input
+          id="new-chat-username"
+          name="username"
+          type="text"
+          autocomplete="off"
+          maxlength="64"
+          placeholder="@username.42"
+        />
+        <label for="new-chat-phone">Phone number in E.164 format</label>
+        <input
+          id="new-chat-phone"
+          name="phoneNumber"
+          type="tel"
+          autocomplete="tel"
+          inputmode="tel"
+          maxlength="16"
+          pattern="\+[1-9][0-9]{1,14}"
+          placeholder="+12025550123"
+        />
+        <p id="new-chat-error" class="form-error" role="alert" hidden></p>
+        <div class="new-chat-actions">
+          <button id="new-chat-cancel" class="quiet-button" type="button">
+            Cancel
+          </button>
+          <button class="primary-button" type="submit">Find account</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="edit-message-dialog" class="edit-message-dialog">
+      <form id="edit-message-form" class="edit-message-form">
+        <div>
+          <p class="eyebrow">Edit message</p>
+          <h2>Update your text</h2>
+          <p>
+            Signal allows up to ten edits during the first 24 hours. Relay keeps
+            the original revisions in the encrypted message history.
+          </p>
+        </div>
+        <label for="edit-message-input">Message</label>
+        <textarea
+          id="edit-message-input"
+          rows="5"
+          maxlength="2048"
+          required
+        ></textarea>
+        <p id="edit-message-error" class="form-error" role="alert" hidden></p>
+        <div class="edit-message-actions">
+          <button id="edit-message-cancel" class="quiet-button" type="button">
+            Cancel
+          </button>
+          <button class="primary-button" type="submit">Save edit</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="safety-number-dialog" class="safety-number-dialog">
+      <section class="safety-number-panel">
+        <div>
+          <p class="eyebrow">End-to-end encryption</p>
+          <h2>Compare safety numbers</h2>
+          <p>
+            Compare these digits or scan the code from the same conversation on
+            your contact's phone. Matching values verify the encryption keys for
+            this direct chat.
+          </p>
+        </div>
+        <p
+          id="safety-number-status"
+          class="safety-number-status"
+          role="status"
+          aria-live="polite"
+        ></p>
+        <section
+          id="safety-number-sync-failure"
+          class="safety-number-sync-failure"
+          aria-labelledby="safety-number-sync-failure-title"
+          hidden
+        >
+          <div>
+            <h3 id="safety-number-sync-failure-title"></h3>
+            <p
+              id="safety-number-sync-failure-status"
+              role="status"
+              aria-live="polite"
+            ></p>
+          </div>
+          <button
+            id="safety-number-sync-retry"
+            class="quiet-button"
+            type="button"
+          >
+            Retry sync
+          </button>
+        </section>
+        <img
+          id="safety-number-qr"
+          class="safety-number-qr"
+          alt="Scannable Signal safety number"
+          width="260"
+          height="260"
+          hidden
+        />
+        <output id="safety-number-digits" class="safety-number-digits"></output>
+        <details id="safety-number-identities" hidden>
+          <summary>Identity details</summary>
+          <dl>
+            <div>
+              <dt>This Relay device</dt>
+              <dd id="safety-number-local-aci"></dd>
+            </div>
+            <div>
+              <dt>Contact</dt>
+              <dd id="safety-number-remote-aci"></dd>
+            </div>
+          </dl>
+        </details>
+        <p id="safety-number-error" class="form-error" role="alert" hidden></p>
+        <div class="safety-number-actions">
+          <button id="safety-number-close" class="quiet-button" type="button">
+            Close
+          </button>
+          <button
+            id="safety-number-verify"
+            class="primary-button"
+            type="button"
+            hidden
+          >
+            Mark as verified
+          </button>
+        </div>
+      </section>
+    </dialog>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

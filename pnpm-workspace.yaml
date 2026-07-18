@@ -98,6 +98,8 @@ allowBuilds:
   'esbuild': false
   'utf-8-validate': false
   '@signalapp/ringrtc': true
+  '@signalapp/mute-state-change': set this to true or false
+  '@signalapp/windows-ucv': set this to true or false
 
 dedupePeers: true
 dedupePeerDependents: true

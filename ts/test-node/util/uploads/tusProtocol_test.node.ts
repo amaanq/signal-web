@@ -7,6 +7,7 @@ import {
   _tusCreateWithUploadRequest,
   _tusGetCurrentOffsetRequest,
   _tusResumeUploadRequest,
+  tusResumeUpload,
   tusUpload,
 } from '../../../util/uploads/tusProtocol.node.ts';
 import { TestServer, body } from './helpers.node.ts';
@@ -456,6 +457,34 @@ describe('tusProtocol', () => {
         },
       });
       assert.strictEqual(callCount, 2);
+    });
+
+    it('rejects when resume attempts leave the upload incomplete', async () => {
+      const file = new Uint8Array([1, 2, 3, 4, 5, 6]);
+      server.respondWith(200, { 'Upload-Offset': '2' });
+
+      await assert.isRejected(
+        tusResumeUpload({
+          endpoint: server.endpoint,
+          headers: { 'mock-header': 'mock-value' },
+          fileName: 'mock-file-name',
+          filePath: 'mock-file-path',
+          fileSize: file.byteLength,
+          maxRetries: 1,
+          onCaughtError: assertSocketCloseError,
+          reader: (_filePath, offset) => {
+            assert.strictEqual(offset, 2);
+            return body(server, async function* () {
+              yield file.subarray(2, 4);
+              server.closeLastRequest();
+              server.respondWith(200, { 'Upload-Offset': '4' });
+            });
+          },
+        }),
+        'TUS upload exhausted retries at 4 of 6 bytes'
+      );
+
+      assert.strictEqual(server.lastRequest()?.method, 'HEAD');
     });
   });
 });
